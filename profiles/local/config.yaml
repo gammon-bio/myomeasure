@@ -1,0 +1,27 @@
+# Local execution profile (Apple-Silicon MBP, single MPS GPU).
+# Use:  conda run -n snakemake snakemake --workflow-profile profiles/local --config source=...
+#
+# The `gpu` resource budget of 1 is what SERIALIZES inference on the single GPU while the
+# CPU/IO steps parallelize. Omitting it would let multiple run_inference processes hit MPS
+# at once (OOM / sporadic MPS errors) — so always launch via this profile, never bare.
+
+# Total local job slots (each rule uses threads=1). Tune to your core count.
+cores: 8
+
+# Resource budgets the machine offers. Rules consume from these:
+#   infer   -> gpu=1   (=> at most ONE inference at a time)
+#   convert -> jvm=1   (=> at most TWO concurrent bioformats JVMs; RAM, not CPU)
+#   stage_in-> io=1    (=> at most FOUR concurrent share copies)
+resources:
+  - gpu=1
+  - jvm=2
+  - io=4
+
+# Re-run only on output staleness (mtime). Keeps a config/run_id change from needlessly
+# re-running hundreds of cached GPU batches.
+rerun-triggers:
+  - mtime
+
+# Don't wipe a batch's outputs when its job fails — keep them for inspection/resume.
+keep-incomplete: true
+printshellcmds: true

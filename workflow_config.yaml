@@ -1,0 +1,44 @@
+# MyoMeasure workflow configuration.
+# Override any key on the command line:  --config key=value
+# (e.g. --config source=/Volumes/Lab/Exp_42 wells_per_inference_batch=12 keep_masks=true)
+
+# REQUIRED — the folder on the shared drive to process (read-only). Leave unset here and
+# pass it on the CLI, or uncomment and set it:
+# source: "/Volumes/Lab/Experiments/Exp_42"
+
+# Where to publish results. Default (null) -> "<source>/results".
+results_root: null
+
+# Dir containing convert_vsi_to_tiff.py / run_inference.py and the myotube/ package.
+# Default (left commented) -> the repo root (this Snakefile's directory), where those
+# scripts now live. Uncomment/override only if the MyoMeasure scripts sit elsewhere.
+# scripts_dir: "/path/to/myomeasure"
+
+# The EXISTING conda env that holds cellpose/torch/bioio — never modified by this workflow.
+conda_env: cellpose
+
+# Local scratch (MUST be a local disk, not a mounted share). Per-source subdir is added.
+scratch_dir: "~/.cache/myomeasure"
+
+# Results-folder name. Default (null) -> "<timestamp>_<scripts git sha>" (fresh per run).
+# Pass an explicit value to resume an interrupted run into the same results folder.
+run_id: null
+
+# Wells per run_inference.py call. Larger = fewer cpsam model loads, coarser resume.
+wells_per_inference_batch: 8
+
+# Sweep *_cp_masks.tif into results/<run_id>/masks/. Default false -> masks stay in
+# scratch and are never written (run_inference is called with --no-save-masks).
+keep_masks: false
+
+# sha256-verify every copy on stage-in and stage-out (network shares truncate silently).
+verify_checksums: true
+
+# Cellpose model + optional pixel-size override (null -> read from TIFF metadata).
+model: cpsam
+pixel_size: null
+
+verbose: false
+
+# Re-walk the share for wells even if a cached wells.tsv exists.
+rediscover: false

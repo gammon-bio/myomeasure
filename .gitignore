@@ -68,3 +68,14 @@ archive/
 /zenodo_data/
 /scout.json
 /scout_all.json
+
+# --- Snakemake workflow layer (added on the snakemake-pipeline branch) ---
+# Snakemake working metadata / logs; local Claude Code settings -- neither is released.
+.snakemake/
+.claude/
+
+# --- Collaborator low-resolution ND2 data + exploratory outputs ---
+#     Kept off the public repo; the parameter recipe for running these through
+#     the pipeline is preserved in docs/lowres_nd2_settings.md.
+new_data/
+*.nd2
