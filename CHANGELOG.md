@@ -17,6 +17,12 @@
   pre-refactor logic), `tests/test_app_smoke.py` (stub segmenter, no Cellpose).
 
 ### Changed
+- `myotube/measurement.py`: `measure_all_myotubes` measures each myotube inside its
+  bounding box (2 px background margin, even-aligned origin) instead of the full frame.
+  ~85x faster (53-63 s -> 0.6-0.7 s per 2304x2304 image, 235-278 myotubes). Output is
+  identical: every field incl. overlay coordinates matched the previous code on two real
+  Experiment_1/A3 images, and `measurements.csv` was byte-identical; edge-touching and
+  odd-offset objects are covered by `test_cropped_measurement_equals_full_frame`.
 - `run_inference.py`, `measure_from_masks.py`, `workflow/scripts/aggregate.py` call the
   shared core; CSV schema and group-summary logic now defined once. Default CLI output is
   unchanged (golden test; overlay PNG pixel-identical).

@@ -456,3 +456,31 @@ def test_ome_unknown_unit_not_trusted(tmp_path):
     p = tmp_path / "ome.tif"
     _write_ome(p, 1.0, "pixel")
     assert parse_pixel_size(str(p), None) == (1.0, "pixels")
+
+
+# --- Bounding-box crop in measure_all_myotubes must equal full-frame measurement ---
+
+def test_cropped_measurement_equals_full_frame():
+    from skimage.draw import polygon
+    from myotube.measurement import measure_all_myotubes, measure_single_myotube
+
+    labels = np.zeros((301, 257), dtype=np.int32)
+    # Odd/even offsets, a diagonal tube, and tubes touching each image edge.
+    shapes = [
+        ([11, 19, 139, 131], [7, 3, 95, 101]),          # diagonal, odd origin
+        ([0, 0, 22, 22], [40, 200, 200, 40]),           # touches top edge
+        ([279, 279, 301, 301], [30, 180, 180, 30]),     # touches bottom edge
+        ([150, 150, 270, 270], [0, 25, 25, 0]),         # touches left edge
+        ([60, 60, 200, 200], [232, 257, 257, 232]),     # touches right edge
+        ([181, 197, 259, 243], [101, 93, 181, 189]),    # diagonal, other side
+    ]
+    for i, (rr, cc) in enumerate(shapes, start=1):
+        r, c = polygon(rr, cc, labels.shape)
+        labels[r, c] = i
+    cfg = Config()
+    cropped = measure_all_myotubes(labels, cfg, 0.65, "um")
+    full = [measure_single_myotube(labels == i, i, cfg, 0.65, "um")
+            for i in range(1, labels.max() + 1)]
+    assert len(cropped) == len(full) == len(shapes)
+    for a, b in zip(cropped, full):
+        assert a == b
