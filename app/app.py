@@ -11,6 +11,8 @@ Environment variables
   MYOMEASURE_FAKE_SEG=1        stub segmenter (threshold + label); never imports cellpose
   MYOMEASURE_DEVICE=auto|cpu|mps|cuda
   SPACE_ID                     set by Hugging Face; model is then loaded at import (ZeroGPU)
+  MYOMEASURE_PRELOAD=1         load the model at startup locally (no slow first click)
+  GRADIO_SERVER_PORT / GRADIO_SERVER_NAME   standard Gradio port / bind address
 """
 
 from __future__ import annotations
@@ -175,7 +177,9 @@ def _load_model():
     return _MODEL
 
 
-if ON_SPACE and not FAKE_SEG:  # ZeroGPU wants the model on cuda at import time
+PRELOAD = os.environ.get("MYOMEASURE_PRELOAD") == "1"
+
+if (ON_SPACE or PRELOAD) and not FAKE_SEG:  # ZeroGPU wants the model on cuda at import time
     _load_model()
 
 
