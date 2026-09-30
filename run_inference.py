@@ -25,18 +25,22 @@ import pandas as pd
 import tifffile
 
 from myotube.config import Config
-from myotube.filtering import filter_myotubes
-from myotube.io import parse_pixel_size
-from myotube.measurement import measure_all_myotubes
+from myotube.pipeline import (
+    DEFAULT_CELLPROB_THRESHOLD,
+    DEFAULT_FLOW_THRESHOLD,
+    MEASUREMENT_COLUMNS,
+    analyze,
+    resolve_pixel_size,
+    segment,
+    select_channel,
+    summarize_groups,
+)
 from myotube.visualization import create_overlay, create_summary_figure
 
 logger = logging.getLogger(__name__)
 
-CSV_COLUMNS = [
-    "image", "group", "label_id", "mean_diameter", "median_diameter",
-    "min_diameter", "max_diameter", "std_diameter",
-    "length", "area", "aspect_ratio", "n_branches", "unit",
-]
+# Kept as an alias for any external code that imported it from here.
+CSV_COLUMNS = MEASUREMENT_COLUMNS
 
 # Suffixes to skip when discovering images
 SKIP_SUFFIXES = ("_cp_masks.tif", "_flows.tif", "_seg.npy", "_overlay.png",
@@ -86,15 +90,20 @@ def derive_group(dir_path: Path) -> str:
     return dir_path.name
 
 
-def run_cellpose(images: list[Path], model, verbose: bool = False) -> dict[Path, np.ndarray]:
+def run_cellpose(images: list[Path], model, verbose: bool = False,
+                 diameter: float | None = None,
+                 flow_threshold: float = DEFAULT_FLOW_THRESHOLD,
+                 cellprob_threshold: float = DEFAULT_CELLPROB_THRESHOLD,
+                 ) -> dict[Path, np.ndarray]:
     """Run Cellpose on a list of images, returning {path: masks} dict.
 
-    Exact GUI-equivalent settings:
+    Exact GUI-equivalent settings by default:
     - Raw image (original dtype) — Cellpose normalizes internally
     - diameter=None (auto)
     - flow_threshold=0.4
     - cellprob_threshold=0.0
     - Grayscale: pass 2D array directly (channels deprecated in v4.0.1+)
+    A failed GPU eval is retried once on CPU (see myotube.pipeline.segment).
     """
     results = {}
     for img_path in images:
@@ -103,30 +112,11 @@ def run_cellpose(images: list[Path], model, verbose: bool = False) -> dict[Path,
         logger.info(f"  {img_path.name}: shape={raw.shape}, dtype={raw.dtype}")
 
         # Ensure 2D grayscale — Cellpose v4+ auto-detects grayscale from shape
-        if raw.ndim == 3:
-            raw = raw[:, :, 0] if raw.shape[2] <= 4 else raw[0]
+        raw = select_channel(raw)
 
-        try:
-            masks, flows, styles = model.eval(
-                raw,
-                diameter=None,
-                flow_threshold=0.4,
-                cellprob_threshold=0.0,
-            )
-        except Exception as e:
-            # MPS GPU can hit sporadic index-out-of-bounds errors in flow
-            # computation. Retry on CPU for this image.
-            logger.warning(f"  GPU failed ({type(e).__name__}), retrying on CPU...")
-            from cellpose.models import CellposeModel
-            cpu_model = CellposeModel(gpu=False, pretrained_model=model.pretrained_model)
-            masks, flows, styles = cpu_model.eval(
-                raw,
-                diameter=None,
-                flow_threshold=0.4,
-                cellprob_threshold=0.0,
-            )
-
-        masks = masks.astype(np.int32)
+        masks = segment(raw, model, diameter=diameter,
+                        flow_threshold=flow_threshold,
+                        cellprob_threshold=cellprob_threshold)
         n_masks = masks.max()
         elapsed = time.time() - t0
         logger.info(f"  -> {n_masks} raw masks ({elapsed:.1f}s)")
@@ -145,7 +135,7 @@ def process_single(img_path: Path, masks: np.ndarray, group: str,
 
     if n_raw == 0:
         logger.warning(f"  No masks found for {image_name}")
-        return pd.DataFrame(columns=CSV_COLUMNS)
+        return pd.DataFrame(columns=MEASUREMENT_COLUMNS)
 
     # Save masks alongside original
     if save_masks:
@@ -153,20 +143,14 @@ def process_single(img_path: Path, masks: np.ndarray, group: str,
         tifffile.imwrite(str(mask_path), masks.astype(np.uint16))
         logger.info(f"  Saved masks to {mask_path.name}")
 
-    # Pixel size
-    pixel_size, unit = parse_pixel_size(str(img_path), config.pixel_size)
+    # Pixel size (file metadata first, --pixel-size as fallback)
+    pixel_size, unit = resolve_pixel_size(str(img_path), config.pixel_size)
 
-    # Filter
-    filtered = filter_myotubes(masks, config, pixel_size)
-    n_filtered = filtered.max()
-    logger.info(f"  After filtering: {n_filtered} myotubes (from {n_raw} raw)")
-
-    if n_filtered == 0:
-        logger.warning(f"  No myotubes remaining after filtering")
-        return pd.DataFrame(columns=CSV_COLUMNS)
-
-    # Measure
-    measurements = measure_all_myotubes(filtered, config, pixel_size, unit)
+    # Filter + measure
+    df, filtered, measurements = analyze(masks, config, pixel_size, unit,
+                                         image_name, group)
+    if filtered.max() == 0:
+        return df
 
     # Overlay
     if save_overlay:
@@ -177,16 +161,7 @@ def process_single(img_path: Path, masks: np.ndarray, group: str,
         except Exception as e:
             logger.warning(f"  Failed to create overlay: {e}")
 
-    # Build DataFrame
-    rows = []
-    for m in measurements:
-        row = {"image": image_name, "group": group}
-        for col in CSV_COLUMNS:
-            if col not in ("image", "group"):
-                row[col] = m.get(col, 0)
-        rows.append(row)
-
-    return pd.DataFrame(rows, columns=CSV_COLUMNS)
+    return df
 
 
 def main():
@@ -209,6 +184,18 @@ def main():
     parser.add_argument(
         "--pixel-size", type=float, default=None,
         help="Pixel size in um/px (overrides TIFF metadata)",
+    )
+    parser.add_argument(
+        "--diameter", type=float, default=None,
+        help="Expected object diameter in pixels for Cellpose (default: auto; 0 = auto)",
+    )
+    parser.add_argument(
+        "--flow-threshold", type=float, default=DEFAULT_FLOW_THRESHOLD,
+        help=f"Cellpose flow_threshold (default: {DEFAULT_FLOW_THRESHOLD})",
+    )
+    parser.add_argument(
+        "--cellprob-threshold", type=float, default=DEFAULT_CELLPROB_THRESHOLD,
+        help=f"Cellpose cellprob_threshold (default: {DEFAULT_CELLPROB_THRESHOLD})",
     )
     parser.add_argument(
         "--no-save-masks", dest="save_masks", action="store_false",
@@ -294,7 +281,10 @@ def main():
         logger.info(f"{'='*50}")
 
         # Run Cellpose on all images in this directory
-        mask_results = run_cellpose(images, model, verbose=args.verbose)
+        mask_results = run_cellpose(images, model, verbose=args.verbose,
+                                    diameter=args.diameter,
+                                    flow_threshold=args.flow_threshold,
+                                    cellprob_threshold=args.cellprob_threshold)
 
         # Process each image
         for img_path, masks in mask_results.items():
@@ -318,9 +308,7 @@ def main():
     logger.info(f"\nSaved combined results to {csv_path}")
 
     if len(valid) > 0:
-        summary = valid.groupby("group")["mean_diameter"].agg(
-            ["count", "mean", "median", "std", "min", "max"]
-        ).round(2)
+        summary = summarize_groups(combined)
         summary_path = output_dir / "group_summary.csv"
         summary.to_csv(summary_path)
         logger.info(f"Saved group summary to {summary_path}")

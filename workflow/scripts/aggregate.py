@@ -18,17 +18,32 @@ Usage:
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 import pandas as pd
 
-# Mirror run_inference.py's CSV schema so an empty run still emits a well-formed file.
-CSV_COLUMNS = [
-    "image", "group", "label_id", "mean_diameter", "median_diameter",
-    "min_diameter", "max_diameter", "std_diameter",
-    "length", "area", "aspect_ratio", "n_branches", "unit",
-]
-SUMMARY_COLUMNS = ["count", "mean", "median", "std", "min", "max"]
+
+def _load_pipeline():
+    """Import myotube.pipeline regardless of cwd.
+
+    Snakemake runs this file as a script (``python .../workflow/scripts/aggregate.py``),
+    so sys.path[0] is workflow/scripts, not the repo root. Put the repo root (two levels
+    up) on sys.path so the shared schema/summary in myotube.pipeline is importable.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    if str(repo_root) not in sys.path:
+        sys.path.insert(0, str(repo_root))
+    from myotube import pipeline
+    return pipeline
+
+
+_pipeline = _load_pipeline()
+summarize_groups = _pipeline.summarize_groups
+
+# Same schema as run_inference.py so an empty run still emits a well-formed file.
+CSV_COLUMNS = _pipeline.MEASUREMENT_COLUMNS
+SUMMARY_COLUMNS = _pipeline.SUMMARY_COLUMNS
 
 
 def _atomic_to_csv(df: pd.DataFrame, path: Path, index: bool) -> None:
@@ -60,13 +75,7 @@ def main() -> None:
                 if frames else pd.DataFrame(columns=CSV_COLUMNS))
     _atomic_to_csv(combined, Path(args.out_csv), index=False)
 
-    valid = combined[combined["mean_diameter"] > 0] if len(combined) else combined
-    if len(valid):
-        summary = (valid.groupby("group")["mean_diameter"]
-                   .agg(SUMMARY_COLUMNS).round(2))
-    else:
-        summary = pd.DataFrame(columns=SUMMARY_COLUMNS)
-        summary.index.name = "group"
+    summary = summarize_groups(combined)
     _atomic_to_csv(summary, Path(args.out_summary), index=True)
 
     print(f"[aggregate] {len(combined)} rows from {len(args.inputs)} batches -> "

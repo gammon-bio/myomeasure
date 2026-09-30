@@ -95,6 +95,9 @@ def extract_green_channel(img: np.ndarray) -> np.ndarray:
     return img
 
 
+_OME_UNIT_TO_UM = {"µm": 1.0, "um": 1.0, "nm": 1e-3, "mm": 1e3, "Å": 1e-4}
+
+
 def parse_pixel_size(path: str, config_pixel_size: Optional[float] = None) -> Tuple[float, str]:
     """Determine pixel size in microns.
 
@@ -130,7 +133,15 @@ def parse_pixel_size(path: str, config_pixel_size: Optional[float] = None) -> Tu
                         ns = {"ome": "http://www.openmicroscopy.org/Schemas/OME/2016-06"}
                         for pixels in root.iter():
                             if "PhysicalSizeX" in pixels.attrib:
-                                px_size = float(pixels.attrib["PhysicalSizeX"])
+                                # OME default unit is um; convert others, skip unknown
+                                ome_unit = pixels.attrib.get("PhysicalSizeXUnit", "µm")
+                                factor = _OME_UNIT_TO_UM.get(ome_unit)
+                                if factor is None:
+                                    logger.warning(
+                                        f"Ignoring OME PhysicalSizeX with unsupported unit "
+                                        f"{ome_unit!r}")
+                                    break
+                                px_size = float(pixels.attrib["PhysicalSizeX"]) * factor
                                 logger.info(f"Pixel size from OME metadata: {px_size:.4f} um/px")
                                 return px_size, "um"
         except Exception as e:

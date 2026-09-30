@@ -1,30 +1,36 @@
 """QC overlay generation and summary figures."""
 
+import io
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
 
-import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import hsv_to_rgb
+from matplotlib.figure import Figure
 from skimage.measure import find_contours
 
 logger = logging.getLogger(__name__)
 
 
-def create_overlay(image: np.ndarray, labels: np.ndarray,
-                   measurements: List[Dict], output_path: str,
-                   pixel_size: float = 1.0):
-    """Generate QC overlay image.
+def render_overlay(image: np.ndarray, labels: np.ndarray,
+                   measurements: list[dict], pixel_size: float = 1.0,
+                   figsize=(12, 12), title: str | None = None) -> Figure:
+    """Render the QC overlay as a matplotlib Figure (OO API, no pyplot state).
 
     Shows:
-    - Original image as green-tinted background
+    - Original image as green-tinted background (``image`` already in [0, 1])
     - Colored contours around each myotube
     - Skeleton in red
     - Perpendicular measurement lines in yellow
     - Mean diameter labels
+
+    Thread-safe: uses ``Figure`` + ``FigureCanvasAgg`` directly, so it can run in a
+    web server without touching the global pyplot figure manager.
     """
-    fig, ax = plt.subplots(1, 1, figsize=(12, 12))
+    fig = Figure(figsize=figsize)
+    FigureCanvasAgg(fig)
+    ax = fig.subplots(1, 1)
 
     # Green-tinted background
     h, w = image.shape[:2] if image.ndim >= 2 else image.shape
@@ -86,16 +92,32 @@ def create_overlay(image: np.ndarray, labels: np.ndarray,
                               alpha=0.5, edgecolor="none"))
 
     ax.set_axis_off()
-    ax.set_title(Path(output_path).stem, fontsize=10)
+    if title is not None:
+        ax.set_title(title, fontsize=10)
 
     fig.tight_layout()
+    return fig
+
+
+def overlay_png_bytes(fig: Figure, dpi: int = 150) -> bytes:
+    """Encode a Figure (e.g. from render_overlay) as PNG bytes."""
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
+    return buf.getvalue()
+
+
+def create_overlay(image: np.ndarray, labels: np.ndarray,
+                   measurements: list[dict], output_path: str,
+                   pixel_size: float = 1.0):
+    """Generate the QC overlay (see render_overlay) and save it to ``output_path``."""
+    fig = render_overlay(image, labels, measurements, pixel_size,
+                         title=Path(output_path).stem)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
     logger.info(f"Saved overlay to {output_path}")
 
 
-def create_summary_figure(all_measurements: List[Dict], output_path: str):
+def create_summary_figure(all_measurements: list[dict], output_path: str):
     """Create summary figure with histogram and box plot of diameters."""
     diameters = [m["mean_diameter"] for m in all_measurements if m["mean_diameter"] > 0]
 
@@ -105,6 +127,8 @@ def create_summary_figure(all_measurements: List[Dict], output_path: str):
 
     unit = all_measurements[0].get("unit", "pixels")
     unit_label = "Diameter (um)" if unit == "um" else "Diameter (pixels)"
+
+    import matplotlib.pyplot as plt  # lazy: keep pyplot out of render_overlay's import path
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
@@ -147,7 +171,7 @@ def create_summary_figure(all_measurements: List[Dict], output_path: str):
     logger.info(f"Saved summary figure to {output_path}")
 
 
-def _generate_colors(n: int) -> List:
+def _generate_colors(n: int) -> list:
     """Generate n visually distinct colors."""
     if n == 0:
         return []

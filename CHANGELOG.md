@@ -1,0 +1,31 @@
+# Changelog
+
+## Unreleased -- `web-app` branch (2026-09-30)
+
+### Added
+- **Web app** (`app/`): Gradio 6 app for a Hugging Face Space on ZeroGPU. Single-image
+  segment + measure with adjustable parameters, CPU-only re-measure from cached masks,
+  batch processing to a zip (`measurements.csv`, `group_summary.csv`, overlays,
+  `params.json`, `README.txt`). TIFF input only. Named `gradio_client` API
+  (`/segment_and_measure`, `/remeasure`, `/batch`). See `docs/web_app.md`.
+- `myotube/pipeline.py`: shared array-in/result-out core (`select_channel`, `segment`,
+  `analyze`, `resolve_pixel_size`, `summarize_groups`, physical-unit config helpers).
+- `run_inference.py`: `--diameter`, `--flow-threshold`, `--cellprob-threshold` flags
+  (defaults unchanged: auto / 0.4 / 0.0).
+- `scripts/build_space.sh`: stages `dist/space/` for pushing to a Space.
+- Tests: `tests/test_pipeline_core.py` (golden equivalence against a frozen copy of the
+  pre-refactor logic), `tests/test_app_smoke.py` (stub segmenter, no Cellpose).
+
+### Changed
+- `run_inference.py`, `measure_from_masks.py`, `workflow/scripts/aggregate.py` call the
+  shared core; CSV schema and group-summary logic now defined once. Default CLI output is
+  unchanged (golden test; overlay PNG pixel-identical).
+- `myotube/visualization.py`: overlay rendering uses the matplotlib OO API (thread-safe);
+  `create_overlay` signature and output unchanged.
+
+### Fixed
+- `myotube/io.py`: OME `PhysicalSizeX` now honours `PhysicalSizeXUnit` (e.g. nm -> um);
+  unsupported units are ignored instead of silently read as um. Affects only OME-TIFFs
+  whose unit is not um.
+- README: `--pixel-size` is a fallback when the TIFF has no calibration; embedded metadata
+  takes precedence (this was always the behaviour; the docs said otherwise).

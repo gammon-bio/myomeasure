@@ -86,6 +86,17 @@ statistics regenerated from the raw measurements.
 `scripts/stage_zenodo_data.sh` is the helper that assembles the deposit from a
 full working tree.
 
+## Web app (no install)
+
+A browser version of the pipeline (TIFF input) runs as a Hugging Face Space on ZeroGPU:
+drag in an image, check the segmentation overlay, adjust parameters, then batch-process a
+set of TIFFs and download a zip of `measurements.csv`, `group_summary.csv`, overlays and a
+`params.json` provenance record. GPU time is billed to each visitor's own Hugging Face quota;
+for large batches, duplicate the Space onto your own hardware or use the local install below.
+Convert `.vsi` files with `convert_vsi_to_tiff.py` first. Filters are entered in physical
+units, so results match the CLI exactly only at 0.65 um/px -- see
+[`docs/web_app.md`](docs/web_app.md) for details, deployment, and scripted batch use.
+
 ## Installation
 
 ### Container (recommended)
@@ -226,7 +237,10 @@ python run_inference.py <dir1> [<dir2> ...] [-o output_dir] [--model cpsam] [--v
 |------|-------------|
 | `-o, --output-dir` | Output directory (default: `results/`) |
 | `--model` | Cellpose model name (default: `cpsam`) |
-| `--pixel-size` | Override pixel size in um/px (default: read from TIFF metadata) |
+| `--pixel-size` | Pixel size in um/px, used only when the TIFF carries no calibration (embedded metadata takes precedence) |
+| `--diameter` | Cellpose diameter in pixels (default: auto) |
+| `--flow-threshold` | Cellpose flow threshold (default: 0.4) |
+| `--cellprob-threshold` | Cellpose cell-probability threshold (default: 0.0) |
 | `--no-save-masks` | Skip saving `*_cp_masks.tif` files alongside originals |
 | `--no-overlay` | Skip QC overlay generation |
 | `--verbose` | Enable debug logging |

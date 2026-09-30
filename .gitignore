@@ -63,6 +63,7 @@ archive/
 /scripts/*
 !/scripts/paper_scripts_final/
 !/scripts/stage_zenodo_data.sh
+!/scripts/build_space.sh
 
 # --- Build, scan and staging outputs ---
 /zenodo_data/
@@ -79,3 +80,7 @@ archive/
 #     the pipeline is preserved in docs/lowres_nd2_settings.md.
 new_data/
 *.nd2
+
+# Web app (local venv + Space build staging)
+.venv-web/
+dist/
