@@ -1,6 +1,7 @@
 """Image I/O, batch discovery, and scale calibration."""
 
 import logging
+import math
 import re
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -9,6 +10,11 @@ import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+# OME physical length units commonly used for microscopy calibration.
+# Explicit units outside this set must not be assumed to be micrometres.
+_OME_LENGTH_TO_UM = {"m": 1e6, "cm": 1e4, "mm": 1e3, "µm": 1.0,
+                     "um": 1.0, "nm": 1e-3, "pm": 1e-6, "Å": 1e-4}
 
 IMAGE_EXTENSIONS = {".tif", ".tiff", ".png", ".jpg", ".jpeg"}
 
@@ -95,9 +101,6 @@ def extract_green_channel(img: np.ndarray) -> np.ndarray:
     return img
 
 
-_OME_UNIT_TO_UM = {"µm": 1.0, "um": 1.0, "nm": 1e-3, "mm": 1e3, "Å": 1e-4}
-
-
 def parse_pixel_size(path: str, config_pixel_size: Optional[float] = None) -> Tuple[float, str]:
     """Determine pixel size in microns.
 
@@ -130,18 +133,17 @@ def parse_pixel_size(path: str, config_pixel_size: Optional[float] = None) -> Tu
                     if "PhysicalSizeX" in str(ome):
                         import xml.etree.ElementTree as ET
                         root = ET.fromstring(ome)
-                        ns = {"ome": "http://www.openmicroscopy.org/Schemas/OME/2016-06"}
                         for pixels in root.iter():
                             if "PhysicalSizeX" in pixels.attrib:
-                                # OME default unit is um; convert others, skip unknown
-                                ome_unit = pixels.attrib.get("PhysicalSizeXUnit", "µm")
-                                factor = _OME_UNIT_TO_UM.get(ome_unit)
-                                if factor is None:
-                                    logger.warning(
-                                        f"Ignoring OME PhysicalSizeX with unsupported unit "
-                                        f"{ome_unit!r}")
+                                unit = pixels.get("PhysicalSizeXUnit", "µm")
+                                scale = _OME_LENGTH_TO_UM.get(unit)
+                                if scale is None:
+                                    logger.warning("Unsupported OME pixel size unit %r; ignoring calibration.", unit)
                                     break
-                                px_size = float(pixels.attrib["PhysicalSizeX"]) * factor
+                                px_size = float(pixels.attrib["PhysicalSizeX"]) * scale
+                                if not math.isfinite(px_size) or px_size <= 0:
+                                    logger.warning("Invalid OME pixel size %r; ignoring calibration.", px_size)
+                                    break
                                 logger.info(f"Pixel size from OME metadata: {px_size:.4f} um/px")
                                 return px_size, "um"
         except Exception as e:
