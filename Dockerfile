@@ -24,7 +24,7 @@ FROM condaforge/miniforge3@sha256:1e65803d646bf8503728001dddb5756f3e8235e0883c19
 # `version` and `ref.name` are set explicitly: otherwise the image inherits
 # condaforge/miniforge3's values and advertises itself as "ubuntu 24.04".
 LABEL org.opencontainers.image.title="MyoMeasure" \
-      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.version="1.1.0" \
       org.opencontainers.image.ref.name="myomeasure" \
       org.opencontainers.image.description="Operator-independent C2C12 myotube diameter measurement: Cellpose-SAM segmentation with skeleton-based perpendicular ray-casting." \
       org.opencontainers.image.source="https://github.com/gammon-bio/myomeasure" \

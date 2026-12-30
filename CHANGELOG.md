@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased -- `web-app` branch (2026-09-30)
+## 1.1.0 (2026-12-29) -- web app, shared core, Snakemake workflow
 
 ### Added
 - **Web app** (`app/`): Gradio 6 app for a Hugging Face Space on ZeroGPU. Single-image

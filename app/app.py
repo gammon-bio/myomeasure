@@ -75,7 +75,7 @@ logger = logging.getLogger("myomeasure.app")
 # ---------------------------------------------------------------------------
 # Constants (edit here)
 # ---------------------------------------------------------------------------
-APP_VERSION = "1.0.0-web"
+APP_VERSION = "1.1.0-web"
 SPACE_ID = "gammon-bio/myomeasure"
 MODEL_NAME = "cpsam"
 MAX_PIXELS = 40_000_000            # reject larger images (gr.Error)
