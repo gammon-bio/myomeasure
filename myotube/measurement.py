@@ -8,7 +8,7 @@ from collections import deque
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, find_objects
 from skimage.morphology import skeletonize
 
 logger = logging.getLogger(__name__)
@@ -35,17 +35,48 @@ def measure_all_myotubes(labels: np.ndarray, config,
         logger.warning("No myotubes to measure")
         return results
 
+    # Measure each myotube inside its own bounding box instead of the full
+    # frame. Results are identical: the crop keeps a background margin, so the
+    # distance transform, skeleton and rays never see past it (or it stops at
+    # the true image edge, as before). Crop origins are even so that Python's
+    # round-half-to-even in _cast_ray rounds exactly as in full-frame coords.
+    slices = find_objects(labels, max_label=n_labels)
+    h, w = labels.shape
     for label_id in range(1, n_labels + 1):
-        mask = (labels == label_id)
+        sl = slices[label_id - 1]
+        if sl is None:  # label absent: same empty result as a blank mask
+            r0 = c0 = 0
+            mask = np.zeros((1, 1), dtype=bool)
+        else:
+            r0 = max(0, sl[0].start - _CROP_MARGIN) & ~1
+            c0 = max(0, sl[1].start - _CROP_MARGIN) & ~1
+            r1 = min(h, sl[0].stop + _CROP_MARGIN)
+            c1 = min(w, sl[1].stop + _CROP_MARGIN)
+            mask = labels[r0:r1, c0:c1] == label_id
         try:
             measurements = measure_single_myotube(
                 mask, label_id, config, pixel_size, unit
             )
-            results.append(measurements)
+            results.append(_offset_coords(measurements, r0, c0))
         except Exception as e:
             logger.warning(f"Failed to measure myotube {label_id}: {e}")
 
     return results
+
+
+# Background margin (px) around each bounding box; >= 1 keeps results exact.
+_CROP_MARGIN = 2
+
+
+def _offset_coords(m: Dict, dr: int, dc: int) -> Dict:
+    """Shift a result's visualization coordinates from crop to full-frame."""
+    if dr == 0 and dc == 0:
+        return m
+    m["_skeleton_path"] = [(r + dr, c + dc) for r, c in m["_skeleton_path"]]
+    m["_sample_points"] = [(r + dr, c + dc) for r, c in m["_sample_points"]]
+    m["_measurement_lines"] = [((r1 + dr, c1 + dc), (r2 + dr, c2 + dc))
+                               for (r1, c1), (r2, c2) in m["_measurement_lines"]]
+    return m
 
 
 def measure_single_myotube(mask: np.ndarray, label_id: int, config,

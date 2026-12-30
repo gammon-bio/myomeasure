@@ -1,0 +1,9 @@
+cellpose==4.0.9
+spaces
+tifffile
+numpy==2.4.3
+scipy==1.17.1
+scikit-image==0.26.0
+pandas==3.0.1
+matplotlib
+pyyaml==6.0.3

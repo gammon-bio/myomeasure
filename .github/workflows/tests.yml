@@ -26,8 +26,10 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      # Synthetic phantoms and TIFF fixtures need no Cellpose or PyTorch.
-      # Runtime dependency versions match requirements.txt.
+      # The phantom, OME-calibration, pipeline-core and web-app smoke tests use
+      # synthetic inputs and never import Cellpose or PyTorch (the app test
+      # uses a stub segmenter). Runtime dependency versions match
+      # requirements.txt; gradio matches the Space's sdk_version.
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
@@ -38,6 +40,8 @@ jobs:
             pandas==3.0.1 \
             tifffile==2026.3.3 \
             pyyaml==6.0.3 \
+            matplotlib==3.10.8 \
+            gradio==6.29.0 \
             pytest==9.1.1
 
       - name: Run the test suite

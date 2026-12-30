@@ -1,0 +1,39 @@
+# SLURM execution profile — STUB. Same workflow, no code change: batches fan out across
+# nodes and the per-batch `gpu` requirement maps to a real per-job GPU allocation.
+#
+# Prerequisites (NOT installed on the dev laptop — install on the cluster login node):
+#   conda run -n snakemake pip install snakemake-executor-plugin-slurm
+#
+# Then:  conda run -n snakemake snakemake --workflow-profile profiles/slurm \
+#            --config source=/shared/Exp_42 scratch_dir=/local_scratch/$USER/myomeasure
+#
+# Tune partitions / account / runtimes / mem to your site before using.
+
+executor: slurm
+jobs: 32                      # max concurrently SUBMITTED jobs (cluster fan-out width)
+
+default-resources:
+  slurm_account: "CHANGE_ME"
+  slurm_partition: "cpu"
+  runtime: 120               # minutes
+  mem_mb: 8000
+
+# Per-rule overrides. The laptop's `gpu=1` serialization is REPLACED here by a real
+# per-job GPU request via --gres; each batch lands on its own GPU node and they run in
+# parallel. wells_per_inference_batch is unchanged (set it via --config).
+set-resources:
+  infer:
+    slurm_partition: "gpu"
+    slurm_extra: "'--gres=gpu:1'"
+    mem_mb: 32000
+    runtime: 240
+  convert:
+    mem_mb: 12000             # bioformats JVM headroom
+    runtime: 90
+
+# stage_in / aggregate / stage_out are declared `localrules` in the Snakefile and run on
+# the submit node (they need shared-drive + cellpose-env access there).
+
+rerun-triggers:
+  - mtime
+keep-incomplete: true

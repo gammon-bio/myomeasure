@@ -25,6 +25,7 @@ from myotube.config import Config
 from myotube.filtering import filter_myotubes
 from myotube.io import parse_pixel_size
 from myotube.measurement import measure_all_myotubes
+from myotube.pipeline import MEASUREMENT_COLUMNS, summarize_groups
 from myotube.visualization import create_overlay, create_summary_figure
 
 logging.basicConfig(
@@ -34,11 +35,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-CSV_COLUMNS = [
-    "image", "group", "label_id", "mean_diameter", "median_diameter",
-    "min_diameter", "max_diameter", "std_diameter",
-    "length", "area", "aspect_ratio", "n_branches", "unit",
-]
+# Single source of truth for the per-myotube CSV schema (myotube.pipeline).
+CSV_COLUMNS = MEASUREMENT_COLUMNS
 
 
 def load_image_normalized(path: Path) -> np.ndarray:
@@ -191,9 +189,7 @@ def main():
 
     # Save per-group summary
     if len(valid) > 0:
-        summary = valid.groupby("group")["mean_diameter"].agg(
-            ["count", "mean", "median", "std", "min", "max"]
-        ).round(2)
+        summary = summarize_groups(combined)
         summary_path = output_dir / "group_summary.csv"
         summary.to_csv(summary_path)
         logger.info(f"Saved group summary to {summary_path}")
