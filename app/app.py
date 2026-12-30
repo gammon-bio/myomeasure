@@ -76,7 +76,7 @@ logger = logging.getLogger("myomeasure.app")
 # Constants (edit here)
 # ---------------------------------------------------------------------------
 APP_VERSION = "1.0.0-web"
-SPACE_ID = "gammon-bio/myomeasure"  # placeholder; update after the Space exists
+SPACE_ID = "gammon-bio/myomeasure"
 MODEL_NAME = "cpsam"
 MAX_PIXELS = 40_000_000            # reject larger images (gr.Error)
 QUEUE_CONCURRENCY = 2
@@ -89,6 +89,8 @@ FAKE_SEG = os.environ.get("MYOMEASURE_FAKE_SEG", "") == "1"
 ON_SPACE = bool(os.environ.get("SPACE_ID"))
 DEVICE = os.environ.get("MYOMEASURE_DEVICE", "auto").lower()
 CHANNEL_CHOICES = ["auto", "0", "1", "2", "3"]
+# Example TIFFs staged next to app.py by scripts/build_space.sh --demo (optional)
+EXAMPLE_FILES = sorted(p for p in (Path(__file__).resolve().parent / "examples").glob("*.tif*"))
 
 # number of GPU-function calls made (tests assert re-measure does not move this)
 GPU_CALLS = 0
@@ -663,6 +665,9 @@ def build_demo() -> gr.Blocks:
                     with gr.Column(scale=1):
                         f1 = gr.File(label="TIFF image", file_types=[".tif", ".tiff"], file_count="single")
                         info = gr.Markdown("No file loaded.")
+                        if EXAMPLE_FILES:
+                            gr.Examples(examples=[[str(e)] for e in EXAMPLE_FILES], inputs=[f1],
+                                        label="Example image (C2C12 myotubes, MF-20, 10X, 0.65 um/px)")
                         s_params = param_block()
                         with gr.Row():
                             btn_seg = gr.Button("Segment + measure", variant="primary")

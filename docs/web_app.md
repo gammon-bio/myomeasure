@@ -63,13 +63,20 @@ zip_path, table, summary, status = client.predict(
 Other endpoints: `/segment_and_measure`, `/remeasure`. Filter parameters left unset use
 the app defaults. `client.view_api()` lists every parameter name.
 
-## Deploy steps (Caleb, in your own terminal)
+## Deploy
 
-1. `hf auth login` (do not paste tokens into a Claude session).
-2. Create a Space at huggingface.co: SDK Gradio, hardware ZeroGPU.
-3. `scripts/build_space.sh [--demo path/to/example.tif]` stages `dist/space/`.
-4. `cd dist/space`, `git init`, add the Space as a remote, commit, push to `main`.
-5. Update `SPACE_ID` in `app/app.py` (placeholder `gammon-bio/myomeasure`).
+Live at <https://huggingface.co/spaces/gammon-bio/myomeasure> (Gradio SDK, ZeroGPU,
+Python 3.12 -- ZeroGPU supports 3.10 and 3.12 only, not 3.11).
+
+To redeploy after a change (needs `hf auth login` once, in your own terminal):
+
+```
+scripts/build_space.sh --demo path/to/example.tif     # stages dist/space/
+hf upload gammon-bio/myomeasure dist/space . --repo-type space --delete "*"
+```
+
+TIFFs placed in `examples/` by `--demo` appear as a one-click example on the first tab.
+The deployed example is the Figure 1 field (`Con_Veh_Snapshot_20260402_192.tif`).
 
 ## Cost guardrails
 

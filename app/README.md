@@ -6,7 +6,7 @@ sdk: gradio
 sdk_version: 6.29.0
 app_file: app.py
 license: mit
-python_version: "3.11"
+python_version: "3.12"
 short_description: Myotube diameter measurement (Cellpose-SAM) from TIFF images
 ---
 
