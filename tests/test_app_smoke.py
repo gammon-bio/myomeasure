@@ -15,6 +15,8 @@ os.environ["MYOMEASURE_FAKE_SEG"] = "1"
 os.environ.setdefault("OMP_NUM_THREADS", "4")
 
 REPO = Path(__file__).resolve().parents[1]
+if not (REPO / "app" / "app.py").exists():
+    pytest.skip("app/ is not shipped in the container image", allow_module_level=True)
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "app"))
 

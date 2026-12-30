@@ -14,8 +14,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workflow" / "scripts"))
-import myomeasure_lib as mm
+import pytest
+
+_WF_SCRIPTS = Path(__file__).resolve().parents[1] / "workflow" / "scripts"
+if not (_WF_SCRIPTS / "myomeasure_lib.py").exists():
+    pytest.skip("workflow/ is not shipped in the container image", allow_module_level=True)
+sys.path.insert(0, str(_WF_SCRIPTS))
+import myomeasure_lib as mm  # noqa: E402
 
 
 def derive_group(dir_path: Path) -> str:

@@ -2,6 +2,7 @@
 
 [![Tests](https://github.com/gammon-bio/myomeasure/actions/workflows/tests.yml/badge.svg)](https://github.com/gammon-bio/myomeasure/actions/workflows/tests.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Web app](https://img.shields.io/badge/Web%20app-Hugging%20Face%20Space-yellow)](https://huggingface.co/spaces/gammon-bio/myomeasure)
 
 A Python pipeline for automated segmentation and diameter measurement of myotubes in fluorescence microscopy images. Uses [Cellpose](https://github.com/MouseLand/cellpose) for instance segmentation and a skeleton-based perpendicular ray-casting method for diameter quantification.
 
@@ -56,9 +57,11 @@ not contain data or manuscript outputs.
 |---|---|
 | `myotube/` | the measurement pipeline package |
 | `run_inference.py`, `measure_from_masks.py`, `convert_vsi_to_tiff.py` | command-line entry points |
+| `app/`, `scripts/build_space.sh` | browser version of the pipeline (Gradio, Hugging Face Space) |
+| `Snakefile`, `workflow/`, `profiles/`, `run.sh`, `workflow_config.yaml` | optional Snakemake batch workflow (stage-in, convert, infer, stage-out) |
 | `config.yaml` | all filtering and measurement parameters |
 | `Dockerfile`, `conda-lock.yml`, `environment.yml`, `requirements*.txt` | version-pinned reproducible environment |
-| `tests/` | phantom test suite (the container build gate) |
+| `tests/` | test suite (the container build gate) |
 | `scripts/paper_scripts_final/`, `results/IGF_dexa_combined/make_figures.py` | the analysis and figure scripts behind every published number |
 | `myomeasure/figstyle.py` | shared figure typography used by those scripts |
 
@@ -88,8 +91,10 @@ full working tree.
 
 ## Web app (no install)
 
+**<https://huggingface.co/spaces/gammon-bio/myomeasure>**
+
 A browser version of the pipeline (TIFF input) runs as a Hugging Face Space on ZeroGPU:
-drag in an image, check the segmentation overlay, adjust parameters, then batch-process a
+load the example field or drag in an image, check the segmentation overlay, adjust parameters, then batch-process a
 set of TIFFs and download a zip of `measurements.csv`, `group_summary.csv`, overlays and a
 `params.json` provenance record. GPU time is billed to each visitor's own Hugging Face quota;
 for large batches, duplicate the Space onto your own hardware or use the local install below.
@@ -215,6 +220,26 @@ Add as many plate directories as you have — the `"data/real/${EXPT}/Well plate
 
 Conditions are recovered downstream from the image-filename prefix. If your filenames look like `Control_Snapshot_*.tif`, `Treated_Snapshot_*.tif`, etc., a one-line regex pulls the condition: `df["condition"] = df["image"].str.extract(r"^(.+?)_Snapshot")[0]`. See `results/IGF_dexa_combined/make_figures.py` for a worked example (well-level dot plot with one-way ANOVA + violin plot of all measurements, with a configurable reference condition).
 
+## Batch workflow (Snakemake, optional)
+
+For whole plates on a shared drive, `run.sh` wraps the same two scripts in a Snakemake
+workflow: it copies the source folder to local scratch, converts `.vsi` to TIFF in
+parallel, runs inference one batch at a time on a single GPU, and publishes
+`results/<run_id>/` back to the share with checksums, a `manifest.json` and a `_COMPLETE`
+marker. Source files are only ever read. Finished batches are cached, so a failed run
+resumes where it stopped.
+
+```bash
+./run.sh "/path/to/plate_folder" -n     # dry run: show the plan
+./run.sh "/path/to/plate_folder"        # full run
+```
+
+It needs a `snakemake` conda env (Snakemake >= 8) next to the `cellpose` env. Point it at
+**one plate per run**: groups are read from the two folder names above each `tiff/`
+directory, so a source spanning several plates can pool wells that share names. See
+[`docs/snakemake_pipeline.md`](docs/snakemake_pipeline.md) for configuration, the SLURM
+profile and the folder-layout rules. The workflow is not part of the container image.
+
 ## Core Scripts
 
 ### `run_inference.py`
@@ -283,10 +308,20 @@ myotube/
 ├── config.yaml               # Default filtering/measurement parameters
 ├── requirements.txt          # Python dependencies
 ├── requirements-cellpose.txt # Cellpose dependency
+├── Snakefile, run.sh         # Optional Snakemake batch workflow + launcher
+├── workflow_config.yaml      #   its settings (scratch dir, batch size, env names)
+├── workflow/scripts/         #   staging, aggregation and checksum helpers
+├── profiles/{local,slurm}/   #   Snakemake profiles (GPU serialisation, cluster)
+│
+├── app/                      # Web app (Gradio; deployed as a Hugging Face Space)
+│   ├── app.py
+│   ├── README.md             #   Space card (SDK, Python version)
+│   └── requirements.txt      #   Space dependencies
 │
 ├── myotube/                  # Core library
 │   ├── __init__.py
 │   ├── config.py             # Config class and CLI parser
+│   ├── pipeline.py           # Shared core used by the CLI, workflow and web app
 │   ├── filtering.py          # Morphological filtering (area, AR, circularity, etc.)
 │   ├── measurement.py        # Skeleton + ray-casting diameter measurement (9-pt density after TRUEFAD)
 │   ├── visualization.py      # Overlay and summary figure generation
@@ -402,13 +437,31 @@ Validation reports are generated by scripts in `scripts/` and output to `reports
 **VSI conversion (optional):**
 - bioio, bioio-bioformats
 
+**Batch workflow (optional):**
+- Snakemake >= 8, in its own conda env
+
+**Web app (optional):**
+- Gradio 6 (`app/requirements.txt`; the hosted Space runs Python 3.12)
+
+## Versions
+
+- **v1.0.0** (tag and GitHub release, 2026-09-02) is the first public release: the
+  command-line pipeline and the analysis scripts, with the container image
+  `ghcr.io/gammon-bio/myomeasure:1.0.0`. Check it out with `git checkout v1.0.0`.
+- Later commits on `main` add the OME-TIFF calibration unit fix, the web app, the shared
+  `myotube/pipeline.py` core, a faster (output-identical) measurement step and the
+  Snakemake workflow. Default command-line output is unchanged; see `CHANGELOG.md`.
+
 ## Tests
 
 `tests/test_phantom.py` builds synthetic "phantom" myotubes of known width
 in memory -- straight tubes, curved tubes, and objects designed to be rejected
 by the shape filters -- and checks the measured diameters against ground truth.
-Nothing is read from disk, and Cellpose and PyTorch are not imported, so the
-suite runs in seconds against a plain scientific Python stack.
+`tests/test_pipeline_core.py` checks the shared core against a frozen copy of the
+original processing logic, `tests/test_ome_calibration.py` covers pixel-size units,
+and `tests/test_app_smoke.py` drives the web app handlers with a stub segmenter.
+Cellpose and PyTorch are never imported, so the suite runs in seconds against a plain
+scientific Python stack (plus `gradio` for the app test).
 
 ```bash
 pytest tests/ -q

@@ -19,6 +19,10 @@
 - Web app: optional one-click example image (`examples/*.tif` staged by
   `scripts/build_space.sh --demo`); Space pinned to Python 3.12 (ZeroGPU does not offer 3.11).
 - Merged `main`'s OME-TIFF calibration unit fix into `web-app` (2026-12-29).
+- README: live Space link, Snakemake workflow section, updated structure, dependencies,
+  versions and tests.
+- `tests/test_invariants.py`, `tests/test_app_smoke.py` skip when `workflow/` or `app/` is
+  absent, so the container build gate (which ships neither) still passes.
 
 ### Changed
 - `myotube/measurement.py`: `measure_all_myotubes` measures each myotube inside its
